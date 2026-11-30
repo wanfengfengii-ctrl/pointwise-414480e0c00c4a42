@@ -1,7 +1,7 @@
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import json
 
-from judging.repository import FirstReceipt
+from judging.repository import FirstReceipt, receipt_from_fields, receipt_view
 
 
 @dataclass(frozen=True)
@@ -19,12 +19,21 @@ class BookRecord:
     entries: tuple[BookEntry, ...]
 
 
+def _entry_fields(entry: BookEntry) -> dict:
+    return {
+        'submission_id': entry.submission_id,
+        'manuscript_id': entry.manuscript_id,
+        'received_beat': entry.received_beat,
+        'receipt': receipt_view(entry.receipt),
+    }
+
+
 def _book_from_row(row) -> BookRecord | None:
     if row is None:
         return None
     entries = []
     for entry in json.loads(row['entries']):
-        receipt = FirstReceipt(**entry['receipt'])
+        receipt = receipt_from_fields(entry['receipt'])
         entries.append(BookEntry(entry['submission_id'], entry['manuscript_id'], entry['received_beat'], receipt))
     return BookRecord(row['book_id'], row['round_id'], tuple(entries))
 
@@ -52,7 +61,7 @@ class BookRepository:
 
     @staticmethod
     def insert(connection, book: BookRecord) -> BookRecord:
-        entries = json.dumps([asdict(entry) for entry in book.entries], ensure_ascii=False)
+        entries = json.dumps([_entry_fields(entry) for entry in book.entries], ensure_ascii=False)
         connection.execute('''
             INSERT INTO books (book_id, round_id, entries) VALUES (?, ?, ?)
         ''', (book.book_id, book.round_id, entries))
@@ -63,5 +72,5 @@ def book_view(book: BookRecord) -> dict:
     return {
         'book_id': book.book_id,
         'round_id': book.round_id,
-        'entries': [asdict(entry) for entry in book.entries],
+        'entries': [_entry_fields(entry) for entry in book.entries],
     }

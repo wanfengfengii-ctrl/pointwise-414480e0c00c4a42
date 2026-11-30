@@ -21,6 +21,10 @@ from intake.resume import resume_draft
 from intake.submit import submit_draft
 from judging.receipts import judgment_status, judgment_view
 from judging.repository import JudgmentRepository
+from paired.evidence import (
+    PairedEvidenceConflict, UnknownBundle, accept_seat_report, bundle_status, register_bundle,
+)
+from paired.repository import PairedBundleRepository
 from rounds.clock import InvalidBeat, advance_beat
 from rounds.config import InvalidRoundConfig
 from rounds.lifecycle import IntakeStopped, RoundConfigConflict, open_round
@@ -37,6 +41,9 @@ _ROUTES = {
     ('GET', '/judgment_status'): ('judgment_status', ('submission_id',)),
     ('POST', '/seal_round'): ('seal_round', ('round_id',)),
     ('GET', '/read_book'): ('read_book', ('book_id',)),
+    ('POST', '/paired_evidence'): ('register_paired_evidence', ('round_id', 'bundle_id', 'through', 'candidates')),
+    ('GET', '/paired_evidence'): ('paired_evidence_status', ('round_id',)),
+    ('POST', '/paired_evidence/report'): ('deliver_paired_report', ('round_id', 'seat', 'through', 'actions')),
 }
 
 _ERRORS = {
@@ -46,12 +53,14 @@ _ERRORS = {
     UnknownSeat: (404, 'unknown_seat'),
     UnknownSubmission: (404, 'unknown_submission'),
     UnknownBook: (404, 'unknown_book'),
+    UnknownBundle: (404, 'unknown_bundle'),
     RoundConfigConflict: (409, 'round_config_conflict'),
     ButtonConflict: (409, 'button_conflict'),
     InvalidButtonTransition: (409, 'invalid_button_transition'),
     EvidenceConflict: (409, 'evidence_conflict'),
     SubmissionConflict: (409, 'submission_conflict'),
     IntakeStopped: (409, 'intake_stopped'),
+    PairedEvidenceConflict: (409, 'paired_evidence_conflict'),
 }
 
 _MAX_BODY = 64 * 1024
@@ -78,7 +87,7 @@ class RoundService:
         self.report_enabled = report_enabled
         initialize_database(self.center_path, (
             RoundRepository, DeliveredEvidenceRepository, SubmissionRepository,
-            JudgmentRepository, BookRepository,
+            JudgmentRepository, BookRepository, PairedBundleRepository,
         ))
         for path in self.desk_paths.values():
             initialize_database(path, (LocalDeskRepository,))
@@ -125,6 +134,10 @@ class RoundService:
             return accept_notice(center, notice)
 
     def _refresh_evidence(self, center, record, through) -> None:
+        if PairedBundleRepository.find(center, record.config.round_id) is not None:
+            # A bundled round takes formal reports only through /paired_evidence/report;
+            # a resume or submission request itself never delivers evidence.
+            return
         for seat in SEATS:
             if self.report_enabled is None or self.report_enabled(record.config.round_id, seat):
                 checkpoint = self._capture(record, seat, through)
@@ -151,6 +164,18 @@ class RoundService:
     def read_book(self, book_id) -> dict:
         with open_database(self.center_path) as center:
             return book_view(read_book(center, book_id))
+
+    def register_paired_evidence(self, round_id, bundle_id, through, candidates) -> dict:
+        with open_database(self.center_path) as center:
+            return register_bundle(center, round_id, bundle_id, through, candidates)
+
+    def paired_evidence_status(self, round_id) -> dict:
+        with open_database(self.center_path) as center:
+            return bundle_status(center, round_id)
+
+    def deliver_paired_report(self, round_id, seat, through, actions) -> dict:
+        with open_database(self.center_path) as center:
+            return accept_seat_report(center, round_id, seat, through, actions)
 
 
 def _unique_fields(pairs):

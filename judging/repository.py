@@ -1,4 +1,11 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+import json
+
+
+@dataclass(frozen=True)
+class PairedEvidenceRef:
+    bundle_id: str
+    candidate_ids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -9,6 +16,7 @@ class FirstReceipt:
     status: str
     minimum_beats: int
     maximum_beats: int
+    paired_evidence: PairedEvidenceRef | None = None
 
 
 @dataclass(frozen=True)
@@ -20,6 +28,24 @@ class JudgmentRecord:
     @property
     def status(self) -> str:
         return 'pending' if self.receipt is None else self.receipt.status
+
+
+def receipt_view(receipt: FirstReceipt) -> dict:
+    view = asdict(receipt)
+    if receipt.paired_evidence is None:
+        del view['paired_evidence']
+    return view
+
+
+def receipt_from_fields(fields) -> FirstReceipt:
+    paired = fields.get('paired_evidence')
+    ref = None
+    if paired is not None:
+        ref = PairedEvidenceRef(paired['bundle_id'], tuple(paired['candidate_ids']))
+    return FirstReceipt(
+        fields['receipt_id'], fields['submission_id'], int(fields['received_beat']),
+        fields['status'], int(fields['minimum_beats']), int(fields['maximum_beats']), ref,
+    )
 
 
 class JudgmentRepository:
@@ -41,6 +67,22 @@ class JudgmentRepository:
                 )
             )
         ''')
+        connection.execute('''
+            CREATE TABLE IF NOT EXISTS paired_receipts (
+                submission_id TEXT PRIMARY KEY NOT NULL REFERENCES submissions (submission_id),
+                bundle_id TEXT NOT NULL,
+                candidate_ids TEXT NOT NULL
+            )
+        ''')
+
+    @staticmethod
+    def _find_paired_ref(connection, submission_id: str) -> PairedEvidenceRef | None:
+        row = connection.execute('''
+            SELECT bundle_id, candidate_ids FROM paired_receipts WHERE submission_id = ?
+        ''', (submission_id,)).fetchone()
+        if row is None:
+            return None
+        return PairedEvidenceRef(row['bundle_id'], tuple(json.loads(row['candidate_ids'])))
 
     @staticmethod
     def find(connection, submission_id: str) -> JudgmentRecord | None:
@@ -55,6 +97,7 @@ class JudgmentRepository:
             receipt = FirstReceipt(
                 row['receipt_id'], submission_id, received_beat, row['status'],
                 int(row['minimum_beats']), int(row['maximum_beats']),
+                JudgmentRepository._find_paired_ref(connection, submission_id),
             )
         return JudgmentRecord(submission_id, received_beat, receipt)
 
@@ -74,11 +117,18 @@ class JudgmentRepository:
         existing = JudgmentRepository.ensure_pending(connection, receipt.submission_id, receipt.received_beat)
         if existing.receipt is not None:
             return existing
-        connection.execute('''
+        cursor = connection.execute('''
             UPDATE judgments SET receipt_id = ?, status = ?, minimum_beats = ?, maximum_beats = ?
             WHERE submission_id = ? AND receipt_id IS NULL
         ''', (
             receipt.receipt_id, receipt.status, str(receipt.minimum_beats), str(receipt.maximum_beats),
             receipt.submission_id,
         ))
+        if cursor.rowcount and receipt.paired_evidence is not None:
+            connection.execute('''
+                INSERT INTO paired_receipts (submission_id, bundle_id, candidate_ids) VALUES (?, ?, ?)
+            ''', (
+                receipt.submission_id, receipt.paired_evidence.bundle_id,
+                json.dumps(list(receipt.paired_evidence.candidate_ids), ensure_ascii=False),
+            ))
         return JudgmentRepository.find(connection, receipt.submission_id)

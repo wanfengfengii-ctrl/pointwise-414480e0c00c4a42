@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from itertools import chain
 
+from desks.intervals import pause_intervals
+from desks.repository import SEATS
 from judging.coverage import WindowCoverage
 
 
@@ -47,3 +49,12 @@ def effective_time_range(coverage: WindowCoverage) -> EffectiveTimeRange:
     known_paused = _union_length(chain(lead.paused, sound.paused))
     known_running = _intersection_length(lead.running, sound.running)
     return EffectiveTimeRange(known_running, coverage.end - coverage.start - known_paused)
+
+
+def candidate_used_time(candidate, start: int, end: int) -> int:
+    """Effective beats used inside [start, end) under one complete paired candidate."""
+    paused = []
+    for seat in SEATS:
+        paused.extend((interval.start, interval.end)
+                      for interval in pause_intervals(candidate.seat_actions(seat), end))
+    return end - start - _union_length(paused)

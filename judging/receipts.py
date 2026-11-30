@@ -1,12 +1,12 @@
-from dataclasses import asdict
-
 from intake.requests import UnknownSubmission
-from judging.repository import FirstReceipt, JudgmentRecord, JudgmentRepository
+from judging.repository import FirstReceipt, JudgmentRecord, JudgmentRepository, receipt_view
 from rounds.config import require_identifier
 
 
-def issue_first_receipt(connection, submission_id, received_beat, status, minimum, maximum) -> JudgmentRecord:
-    receipt = FirstReceipt(f'receipt-{submission_id}', submission_id, received_beat, status, minimum, maximum)
+def issue_first_receipt(connection, submission_id, received_beat, status, minimum, maximum,
+                        paired=None) -> JudgmentRecord:
+    receipt = FirstReceipt(
+        f'receipt-{submission_id}', submission_id, received_beat, status, minimum, maximum, paired)
     return JudgmentRepository.store_first_receipt(connection, receipt)
 
 
@@ -30,5 +30,5 @@ def judgment_view(record: JudgmentRecord) -> dict:
         'status': record.status,
     }
     if record.receipt is not None:
-        response['receipt'] = asdict(record.receipt)
+        response['receipt'] = receipt_view(record.receipt)
     return response
