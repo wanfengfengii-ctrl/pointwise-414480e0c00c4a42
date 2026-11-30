@@ -1,0 +1,13 @@
+{
+  "round": {"round_id": "R", "opening_beat": 0, "limit": 3},
+  "delayed_seat": "sound",
+  "buttons": [
+    {"seat": "lead", "button_id": "L1", "beat": 2, "kind": "pause"},
+    {"seat": "sound", "button_id": "S1", "beat": 4, "kind": "pause"},
+    {"seat": "lead", "button_id": "L2", "beat": 6, "kind": "resume"},
+    {"seat": "sound", "button_id": "S2", "beat": 8, "kind": "resume"}
+  ],
+  "draft": {"round_id": "R", "submission_id": "Z", "manuscript_id": "G"},
+  "received_beat": 8,
+  "report_arrival_beat": 12
+}

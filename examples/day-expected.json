@@ -1,0 +1,16 @@
+{
+  "pending": {"submission_id": "Z", "received_beat": 8, "status": "pending"},
+  "first_close": {"round_id": "R", "status": "pending", "pending_ids": ["Z"]},
+  "final": {
+    "status": "on_time", "submission_id": "Z", "received_beat": 8,
+    "receipt": {"receipt_id": "receipt-Z", "submission_id": "Z", "received_beat": 8,
+                "status": "on_time", "minimum_beats": 2, "maximum_beats": 2}
+  },
+  "book": {
+    "book_id": "book-R", "round_id": "R", "entries": [
+      {"submission_id": "Z", "manuscript_id": "G", "received_beat": 8,
+       "receipt": {"receipt_id": "receipt-Z", "submission_id": "Z", "received_beat": 8,
+                   "status": "on_time", "minimum_beats": 2, "maximum_beats": 2}}
+    ]
+  }
+}
